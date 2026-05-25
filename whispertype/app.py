@@ -1,10 +1,11 @@
+import queue
 import threading
 
 import pyperclip
 import pystray
 from PIL import Image, ImageDraw, ImageFont
 
-from .whisper import Whisper
+from .recorder import Recorder
 
 
 def char_to_image(char: str) -> Image.Image:
@@ -34,10 +35,12 @@ def char_to_image(char: str) -> Image.Image:
 
 
 class WhisperTypeApp:
-    def __init__(self, whisper: Whisper):
-        self.whisper = whisper
+    def __init__(self, recorder: Recorder, text_queue: queue.Queue):
+        self.recorder = recorder
+        self.text_queue = text_queue
 
-        self.img_idle = char_to_image("🎤")
+        self.img_idle = char_to_image("✐")
+        self.img_listening = char_to_image("✎")
         self.img_progress = char_to_image("⚙")
         self.img_error = char_to_image("✜")
         self.icon = self.build_icon()
@@ -57,18 +60,20 @@ class WhisperTypeApp:
     def set_icon_idle(self):
         self.icon.icon = self.img_idle
 
+    def set_icon_listening(self):
+        self.icon.icon = self.img_listening
+
     def set_icon_in_progress(self):
         self.icon.icon = self.img_progress
 
     def set_icon_error(self):
         self.icon.icon = self.img_error
 
-    def listen(self) -> None:
+    def wait_for_transcription(self) -> None:
         try:
-            # TODO: listen for audio
-            audio = None
-            transribed = self.whisper.transcribe(audio)
-            pyperclip.copy(transribed)
+            transcribed = self.text_queue.get()
+            pyperclip.copy(transcribed)
+        # FIXME: no exception can happen here; instead pass errors in queues?
         except Exception as e:
             self.icon.notify(str(e))
             self.set_icon_error()
@@ -77,8 +82,13 @@ class WhisperTypeApp:
             self.set_icon_idle()
 
     def on_click(self, icon, menu) -> None:
-        self.set_icon_in_progress()
-        threading.Thread(target=self.listen).start()
+        if not self.recorder.recording:
+            self.set_icon_listening()
+            self.recorder.start()
+        else:
+            self.set_icon_in_progress()
+            self.recorder.stop()
+            threading.Thread(target=self.wait_for_transcription).start()
 
     def run(self) -> None:
         self.icon.run()

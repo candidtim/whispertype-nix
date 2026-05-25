@@ -8,7 +8,8 @@ uv sync
 uv run whispertype
 ```
 
-System libraries required before `uv sync`: `python3-gobject`, `libayatana-appindicator-gtk3` (Fedora: `dnf install python3-gobject libayatana-appindicator-gtk3`).
+System libraries required before `uv sync` (Fedora):
+`python3-gobject`, `libayatana-appindicator-gtk3`, `python3-devel`, `portaudio-devel`.
 
 ## Check script
 
@@ -24,11 +25,14 @@ Individual commands:
 
 Single package. Entry point: `whispertype.main:main` (click CLI).
 
-- `main.py` — click command, wires `Whisper` → `WhisperTypeApp`
-- `app.py` — pystray system tray icon, clipboard integration via pyperclip
-- `whisper.py` — transcription interface (currently stub; returns `"foo"`)
+- `main.py` — click command, wires `Recorder` → `Whisper` → `WhisperTypeApp` via two queues
+- `recorder.py` — pyaudio capture in a background thread; pushes raw bytes to queue on stop
+- `whisper.py` — openai-whisper transcription loop; pulls raw audio, pushes text to queue
+- `app.py` — pystray system tray icon; toggles recorder, copies transcribed text to clipboard via pyperclip
 
-App draws tray icons from unicode characters using PIL/Pillow. Pillow is not in `pyproject.toml` dependencies — it's pulled transitively by pystray.
+Icons are drawn from unicode characters using Pillow (imported directly in `app.py`, not a direct dependency in `pyproject.toml`).
+
+No `__init__.py` in the package — it's a plain package, not a namespace package.
 
 ## Notes
 
